@@ -314,6 +314,7 @@ const Extractor = (() => {
   function renderIds(payload) {
     const ids = payload.resumen ? payload.resumen.ids_ejercicios : [];
     $('#extIds').hidden = !ids.length;
+    $('#extNIds').textContent = ids.length || '';
     $('#extGridIds').replaceChildren(
       ...ids.map((id) =>
         el('div', { class: 'chip' },
@@ -327,6 +328,8 @@ const Extractor = (() => {
   function renderConflictos(reg) {
     const lista = reg ? reg.conflictos || [] : [];
     $('#extConflictos').hidden = !lista.length;
+    $('#extNConf').textContent = lista.length || '';
+    if (lista.length) $('#extConflictos').open = true;
     $('#extListaConflictos').replaceChildren(
       ...lista.map((c) =>
         el('div', { class: 'conflicto' },

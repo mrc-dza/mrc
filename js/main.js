@@ -23,9 +23,12 @@
   function cambiarPanel(id) {
     document.querySelectorAll('.panel').forEach((p) => (p.hidden = p.id !== id));
     document.querySelectorAll('.nav-btn').forEach((b) => b.classList.toggle('activo', b.dataset.panel === id));
-    if (id === 'panelUsuarios' && !usuariosCargados) {
-      usuariosCargados = true;
-      Usuarios.cargar();
+    if (id === 'panelUsuarios') {
+      Usuarios.alEntrar();
+      if (!usuariosCargados) {
+        usuariosCargados = true;
+        Usuarios.cargar();
+      }
     }
   }
 

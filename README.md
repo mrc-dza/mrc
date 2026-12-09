@@ -14,6 +14,7 @@ panel-admin/
     ├── api.js        Cliente de la API (credenciales solo en memoria)
     ├── ui.js         Utilidades: DOM seguro, avisos, confirmación, paginador
     ├── capitulos.js  Subir, listar, fusionar, descargar, eliminar
+    ├── permisos.js   Selector de acceso a materias y capítulos por usuario
     ├── usuarios.js   Crear, listar, editar, desbloquear, eliminar
     ├── extractor.js  Extrae calculadoras y diagramas de .html, fusiona variantes y sube a la base
     └── main.js       Inicio de sesión y navegación
@@ -33,6 +34,12 @@ panel-admin/
 - Las contraseñas de los usuarios no se pueden ver (están cifradas). Al crear un usuario se
   muestran una sola vez para que puedas copiarlas.
 - Al editar un usuario, deja la contraseña vacía para no cambiarla.
+- **Acceso a capítulos:** al crear o editar un usuario (rol `usuario`) marcas qué materias y capítulos
+  puede abrir. "Toda la materia" guarda `"*"` y cubre también los capítulos que subas después; si
+  marcas capítulos sueltos solo tendrá esos. Sin nada marcado el usuario no puede abrir ninguno
+  (el backend niega por defecto). Los admin siempre tienen acceso total. La tabla de usuarios muestra
+  el resumen en la columna "Acceso a capítulos".
+- Si te editas a ti mismo (cambiar tu usuario o contraseña), la sesión del panel se actualiza sola.
 - Al subir un capítulo que ya existe (misma materia y número), se reemplaza su contenido.
 - Para modificar un capítulo usa **Fusionar**: lo abre en el Extractor con lo guardado en la base.
 
@@ -54,3 +61,12 @@ JSON de un capítulo, con las variantes agrupadas por ejercicio.
    y **Subir todos** los sube en una sola acción. Un `.json` también puede traer una lista de capítulos.
 6. **Limpiar** vacía todo: capítulos cargados, materia, capítulo, nombre y avisos.
 7. También puedes descargar el JSON (**Descargar actual** o **Descargar todos**).
+
+## Interfaz compacta
+
+- Las secciones secundarias (subida de JSON, ayuda del Extractor, IDs, variantes, vista previa) son
+  **pestañitas plegables**: pulsa el título para desplegar o plegar.
+- En **Usuarios**, el botón **+** abre un formulario emergente para crear un usuario; al crearlo se muestran
+  los datos una sola vez sobre la tabla.
+- En el selector de acceso, cada materia se pliega y muestra `marcados/total`; desplégala para elegir capítulos.
+- Las barras de scroll son delgadas (6 px).

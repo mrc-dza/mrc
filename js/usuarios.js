@@ -5,6 +5,8 @@ const Usuarios = (() => {
   let peticion = 0;
   let editando = null;
   let datosCreados = '';
+  let selNuevo = null;
+  let selEditar = null;
 
   function estadoDe(u) {
     const ahora = Date.now();
@@ -18,6 +20,12 @@ const Usuarios = (() => {
     const abc = 'abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     const r = crypto.getRandomValues(new Uint32Array(n));
     return Array.from(r, (x) => abc[x % abc.length]).join('');
+  }
+
+  function celdaAcceso(u) {
+    const texto = Permisos.resumen(u.rol, u.permisos);
+    const sin = texto === 'Sin acceso';
+    return el('td', { class: 'celda-acceso', title: texto }, el('span', { class: sin ? 'aviso-texto' : '' }, texto));
   }
 
   // ---------- Lista ----------
@@ -47,8 +55,8 @@ const Usuarios = (() => {
   function pintar(filas) {
     const tbody = $('#tbodyUsuarios');
     if (!filas.length) {
-      const msg = estado.buscar || estado.rol ? 'Ningún usuario coincide con el filtro.' : 'Aún no hay usuarios. Crea el primero arriba.';
-      tbody.replaceChildren(el('tr', {}, el('td', { class: 'vacio', colSpan: 6 }, msg)));
+      const msg = estado.buscar || estado.rol ? 'Ningún usuario coincide con el filtro.' : 'Aún no hay usuarios. Pulsa + para crear el primero.';
+      tbody.replaceChildren(el('tr', {}, el('td', { class: 'vacio', colSpan: 7 }, msg)));
     } else {
       tbody.replaceChildren(
         ...filas.map((u) => {
@@ -60,6 +68,7 @@ const Usuarios = (() => {
             el('td', {}, u.rol),
             el('td', {}, el('span', { class: `insignia ${clase}` }, texto)),
             el('td', {}, u.vence_en ? UI.fecha(u.vence_en) : 'Sin límite'),
+            celdaAcceso(u),
             el('td', {},
               el('div', { class: 'acciones' },
                 el('button', { class: 'btn mini', type: 'button', onclick: () => abrirEditar(u) }, 'Editar'),
@@ -77,18 +86,42 @@ const Usuarios = (() => {
   }
 
   // ---------- Crear ----------
+  async function abrirNuevo() {
+    $('#avisoCreado').hidden = true;
+    $('#formUsuario').reset();
+    selNuevo.alCambiarRol('usuario');
+    selNuevo.limpiar();
+    $('#dlgNuevo').showModal();
+    $('#nuevoUsuario').focus();
+    try {
+      await Permisos.cargarCatalogo();
+      selNuevo.repintar();
+    } catch (err) {
+      UI.toast(`No se pudo leer la lista de capítulos: ${err.message}`, 'error');
+    }
+  }
+
   async function crear(e) {
     e.preventDefault();
     const usuario = $('#nuevoUsuario').value.trim();
     const password = $('#nuevoPassword').value;
     const rol = $('#nuevoRol').value;
     const venceEn = UI.deLocal($('#nuevoVence').value);
+    const permisos = rol === 'admin' ? null : selNuevo.valor();
+
+    if (rol !== 'admin' && selNuevo.vacio()) {
+      const ok = await UI.confirmar('No marcaste ningún capítulo: este usuario no podrá abrir ninguno. ¿Crearlo igual?', 'Crear');
+      if (!ok) return;
+    }
     try {
-      await Api.crear(TABLA, { usuario, password, rol, vence_en: venceEn });
+      await Api.crear(TABLA, { usuario, password, rol, vence_en: venceEn, permisos });
       datosCreados = `Usuario: ${usuario}\nContraseña: ${password}`;
       $('#avisoTexto').textContent = `Usuario creado. Usuario: ${usuario}. Contraseña: ${password}. No se podrá ver de nuevo.`;
       $('#avisoCreado').hidden = false;
       $('#formUsuario').reset();
+      selNuevo.alCambiarRol('usuario');
+      selNuevo.limpiar();
+      $('#dlgNuevo').close();
       UI.toast('Usuario creado');
       estado.pagina = 1;
       cargar();
@@ -107,7 +140,7 @@ const Usuarios = (() => {
   }
 
   // ---------- Editar ----------
-  function abrirEditar(u) {
+  async function abrirEditar(u) {
     editando = u;
     $('#usuTitulo').textContent = `Editar a ${u.usuario}`;
     $('#usuNombre').value = u.usuario;
@@ -118,7 +151,16 @@ const Usuarios = (() => {
     $('#usuDesbloquear').checked = false;
     $('#usuDesbloquearFila').hidden = !((u.intentos_fallidos ?? 0) > 0 || u.bloqueado_hasta);
     $('#usuError').hidden = true;
+    selEditar.alCambiarRol(u.rol);
+    selEditar.poner(u.permisos);
     $('#dlgUsuario').showModal();
+    // Refresca el catálogo por si se subieron capítulos nuevos desde la última vez
+    try {
+      await Permisos.cargarCatalogo();
+      if (editando === u) selEditar.repintar();
+    } catch (err) {
+      UI.toast(`No se pudo actualizar la lista de capítulos: ${err.message}`, 'error');
+    }
   }
 
   function errorEditar(msg) {
@@ -142,9 +184,23 @@ const Usuarios = (() => {
     };
     if (clave) datos.password = clave;
     if ($('#usuDesbloquear').checked) datos.desbloquear = true;
+    // Admin: los permisos no aplican, se dejan como estaban
+    if (datos.rol !== 'admin') {
+      if (selEditar.vacio()) {
+        const ok = await UI.confirmar('No hay ningún capítulo marcado: este usuario no podrá abrir ninguno. ¿Guardar igual?', 'Guardar');
+        if (!ok) return;
+      }
+      datos.permisos = selEditar.valor();
+    }
 
     try {
       await Api.editar(TABLA, { id: editando.id }, datos);
+      // Si te editas a ti mismo, actualiza las credenciales en memoria para no perder la sesión
+      if (editando.usuario === Api.cred?.usuario) {
+        if (clave) Api.cred.password = clave;
+        if (nombre !== editando.usuario) Api.cred.usuario = nombre;
+        $('#sesionUsuario').textContent = `Sesión: ${Api.cred.usuario}`;
+      }
       $('#dlgUsuario').close();
       UI.toast('Usuario guardado');
       cargar();
@@ -168,6 +224,16 @@ const Usuarios = (() => {
 
   // ---------- Inicio ----------
   function init() {
+    selNuevo = Permisos.crearSelector($('#nuevoPermisos'));
+    selEditar = Permisos.crearSelector($('#usuPermisos'));
+    selNuevo.poner(null);
+    selEditar.poner(null);
+    $('#nuevoRol').addEventListener('change', (e) => selNuevo.alCambiarRol(e.target.value));
+    $('#usuRol').addEventListener('change', (e) => selEditar.alCambiarRol(e.target.value));
+
+    $('#btnNuevoUsuario').addEventListener('click', abrirNuevo);
+    $('#nuevoCerrar').addEventListener('click', () => $('#dlgNuevo').close());
+    $('#nuevoCancelar').addEventListener('click', () => $('#dlgNuevo').close());
     $('#formUsuario').addEventListener('submit', crear);
     $('#btnGenerar').addEventListener('click', () => ($('#nuevoPassword').value = generarClave()));
     $('#btnCopiar').addEventListener('click', copiar);
@@ -189,6 +255,16 @@ const Usuarios = (() => {
     $('#usuCerrar').addEventListener('click', () => $('#dlgUsuario').close());
   }
 
+  /** Al entrar a la sección: refresca el catálogo de capítulos para los selectores. */
+  async function alEntrar() {
+    try {
+      await Permisos.cargarCatalogo();
+      selNuevo.repintar();
+    } catch (err) {
+      UI.toast(`No se pudo leer la lista de capítulos: ${err.message}`, 'error');
+    }
+  }
+
   function reiniciar() {
     datosCreados = '';
     editando = null;
@@ -198,8 +274,10 @@ const Usuarios = (() => {
     $('#tbodyUsuarios').replaceChildren();
     $('#usuBuscar').value = '';
     $('#usuFiltroRol').value = '';
+    selNuevo.alCambiarRol('usuario');
+    selNuevo.limpiar();
     Object.assign(estado, { pagina: 1, buscar: '', rol: '', total: 0 });
   }
 
-  return { init, cargar, reiniciar };
+  return { init, cargar, reiniciar, alEntrar };
 })();

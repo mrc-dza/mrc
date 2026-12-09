@@ -66,6 +66,7 @@ const Capitulos = (() => {
   }
 
   async function subir(archivos) {
+    $('#detSubida').open = true;
     for (const archivo of archivos) {
       try {
         const contenido = JSON.parse(await archivo.text());
@@ -139,6 +140,7 @@ const Capitulos = (() => {
 
   function reiniciar() {
     $('#resultadosSubida').replaceChildren();
+    $('#detSubida').open = false;
     $('#tbodyCapitulos').replaceChildren();
     $('#capBuscar').value = '';
     Object.assign(estado, { pagina: 1, buscar: '', total: 0 });
