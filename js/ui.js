@@ -2,7 +2,6 @@
 const UI = (() => {
   const $ = (sel) => document.querySelector(sel);
 
-  /** Crea un elemento: el('button', {class:'btn', onclick: fn}, 'Texto') */
   function el(tag, props = {}, ...hijos) {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
@@ -19,19 +18,41 @@ const UI = (() => {
   }
 
   function toast(mensaje, tipo = 'ok') {
-    const t = el('div', { class: `toast ${tipo === 'error' ? 'error' : ''}`, role: 'status' }, mensaje);
+    const t = el('div', { class: `toast${tipo === 'error' ? ' error' : ''}`, role: 'status' }, mensaje);
     $('#toasts').append(t);
     setTimeout(() => t.remove(), tipo === 'error' ? 6000 : 3500);
   }
 
-  /** Devuelve una promesa: true si la persona confirma, false si cancela */
-  function confirmar(mensaje, textoOk = 'Eliminar') {
+  async function conCarga(btn, fn, textoCarga) {
+    if (!btn || btn.disabled) return;
+    const prevTexto = btn.textContent;
+    btn.disabled = true;
+    if (textoCarga) btn.textContent = textoCarga;
+    try {
+      return await fn();
+    } finally {
+      btn.disabled = false;
+      if (textoCarga) btn.textContent = prevTexto;
+    }
+  }
+
+  function cerrarConFondo(dlg) {
+    let inicioFondo = false;
+    dlg.addEventListener('pointerdown', (e) => { inicioFondo = e.target === dlg; });
+    dlg.addEventListener('click', (e) => {
+      if (inicioFondo && e.target === dlg) dlg.close();
+      inicioFondo = false;
+    });
+  }
+
+  function confirmar(mensaje, textoOk = 'Eliminar', { peligro = true } = {}) {
     return new Promise((resolver) => {
       const dlg = $('#dlgConfirmar');
       const ok = $('#confOk');
       const no = $('#confCancelar');
       $('#confMensaje').textContent = mensaje;
       ok.textContent = textoOk;
+      ok.className = peligro ? 'btn peligro' : 'btn';
 
       let terminado = false;
       const cerrar = (valor) => {
@@ -48,13 +69,44 @@ const UI = (() => {
     });
   }
 
+  function activarDrop(zona, input, alElegir) {
+    let prof = 0;
+    zona.addEventListener('click', () => input.click());
+    zona.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        input.click();
+      }
+    });
+    zona.addEventListener('dragenter', (e) => {
+      e.preventDefault();
+      if (++prof === 1) zona.classList.add('activa');
+    });
+    zona.addEventListener('dragover', (e) => e.preventDefault());
+    zona.addEventListener('dragleave', () => {
+      if (--prof <= 0) {
+        prof = 0;
+        zona.classList.remove('activa');
+      }
+    });
+    zona.addEventListener('drop', (e) => {
+      e.preventDefault();
+      prof = 0;
+      zona.classList.remove('activa');
+      if (e.dataTransfer?.files?.length) alElegir([...e.dataTransfer.files]);
+    });
+    input.addEventListener('change', () => {
+      if (input.files?.length) alElegir([...input.files]);
+      input.value = '';
+    });
+  }
+
   const fecha = (iso) => {
     if (!iso) return '';
     const d = new Date(iso);
     return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' });
   };
 
-  // ISO <-> valor de <input type="datetime-local">
   function aLocal(iso) {
     if (!iso) return '';
     const d = new Date(iso);
@@ -64,7 +116,7 @@ const UI = (() => {
   }
   const deLocal = (valor) => (valor ? new Date(valor).toISOString() : null);
 
-  function debounce(fn, ms = 300) {
+  function debounce(fn, ms = 250) {
     let t;
     return (...a) => {
       clearTimeout(t);
@@ -88,12 +140,11 @@ const UI = (() => {
     contenedor.replaceChildren(
       el('span', { class: 'pag-info' }, `${desde}–${hasta} de ${total}`),
       el('button', { class: 'btn sec mini', type: 'button', disabled: pagina <= 1, onclick: () => irA(pagina - 1) }, 'Anterior'),
-      el('span', {}, `Página ${pagina} de ${paginas}`),
+      el('span', {}, `${pagina} / ${paginas}`),
       el('button', { class: 'btn sec mini', type: 'button', disabled: pagina >= paginas, onclick: () => irA(pagina + 1) }, 'Siguiente'),
     );
   }
 
-  /** Encabezados clicables para ordenar. `estado` se modifica in situ. */
   function activarOrden(thead, estado, alCambiar) {
     const ths = [...thead.querySelectorAll('th[data-col]')];
     const marcar = () =>
@@ -125,5 +176,8 @@ const UI = (() => {
     marcar();
   }
 
-  return { $, el, toast, confirmar, fecha, aLocal, deLocal, debounce, descargar, paginador, activarOrden };
+  return {
+    $, el, toast, conCarga, cerrarConFondo, confirmar, activarDrop,
+    fecha, aLocal, deLocal, debounce, descargar, paginador, activarOrden,
+  };
 })();

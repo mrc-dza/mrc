@@ -8,14 +8,21 @@ const Extractor = (() => {
   let registros = [];
   let indice = -1;
   let ocupado = false;
+  let tabActiva = 'ids';
 
-  // ---------- Utilidades de texto ----------
   const sinTildes = (s) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   const limpiarSlug = (s) => sinTildes(s || '').toLowerCase().replace(/[^a-z0-9_-]+/g, '_').replace(/^_+|_+$/g, '');
   const mismoContenido = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+  function parseCap(val) {
+    if (val === null || val === undefined || val === '') return null;
+    const n = Number.parseInt(String(val).trim(), 10);
+    return Number.isInteger(n) && n >= 0 ? n : null;
+  }
+
   function claveVariante(n) {
-    return n === null || n === undefined || Number.isNaN(Number(n)) ? 'default' : String(parseInt(n, 10));
+    const v = parseCap(n);
+    return v === null ? 'default' : String(v);
   }
 
   function ordenarVariantes(keys) {
@@ -27,13 +34,13 @@ const Extractor = (() => {
   }
 
   function construirNombreArchivo(materia, cap) {
-    return `${limpiarSlug(materia) || 'materia'}_${cap ? String(parseInt(cap, 10)) : '0'}.json`;
+    const c = parseCap(cap);
+    return `${limpiarSlug(materia) || 'materia'}_${c !== null ? c : '0'}.json`;
   }
 
-  // ---------- Detección de materia y capítulo ----------
   function extraerMateriaYCap(doc, nombreArchivo, usarCampos = true) {
     let materia = '';
-    let cap = '';
+    let cap = null;
 
     const fuentes = [
       ...[...doc.querySelectorAll('script[src]')].map((e) => e.getAttribute('src') || ''),
@@ -44,7 +51,7 @@ const Extractor = (() => {
       const m = src.match(/materias\/([a-zA-Z0-9_-]+)\/capitulos\/capitulo(\d+)/i);
       if (m) {
         materia = materia || limpiarSlug(m[1]);
-        cap = cap || String(parseInt(m[2], 10));
+        cap = cap ?? parseCap(m[2]);
         break;
       }
     }
@@ -54,21 +61,18 @@ const Extractor = (() => {
       if (m && !/^cap(?:itulo)?$/i.test(m[1])) materia = limpiarSlug(m[1]);
     }
 
-    if (!cap) {
+    if (cap === null) {
       const mTitulo = sinTildes(doc.title || '').match(/capitulo\s*(\d+)/i);
       const mArchivo = (nombreArchivo || '').match(/(?:cap(?:itulo)?[_\-\s]*)?(\d+)\.(?:html?|json)$/i);
-      const raw = (mTitulo && mTitulo[1]) || (mArchivo && mArchivo[1]) || '';
-      if (raw) cap = String(parseInt(raw, 10));
+      cap = parseCap((mTitulo && mTitulo[1]) || (mArchivo && mArchivo[1]));
     }
 
     return {
       materia: materia || (usarCampos ? limpiarSlug($('#extMateria').value) : ''),
-      cap: cap || (usarCampos && $('#extCap').value ? String(parseInt($('#extCap').value, 10)) : ''),
+      cap: cap !== null ? cap : (usarCampos ? parseCap($('#extCap').value) : null),
     };
   }
 
-  // ---------- Extracción de calculadoras y diagramas ----------
-  // Trabaja sobre un documento inerte (DOMParser): no ejecuta scripts ni carga recursos.
   function textoInstruccion(nodo) {
     const c = nodo.cloneNode(true);
     c.querySelectorAll('br').forEach((b) => b.replaceWith('\n'));
@@ -78,7 +82,10 @@ const Extractor = (() => {
 
   function extraerModeloGoJS(texto) {
     if (!texto) return null;
-    const ini = texto.lastIndexOf('{"class":"go.GraphLinksModel"');
+    const re = /\{\s*"class"\s*:\s*"go\.GraphLinksModel"/g;
+    let ini = -1;
+    let m;
+    while ((m = re.exec(texto)) !== null) ini = m.index;
     if (ini === -1) return null;
 
     let prof = 0, enCadena = false, escape = false;
@@ -109,11 +116,10 @@ const Extractor = (() => {
     });
   }
 
-  // ---------- Estructura del capítulo ----------
   function crearPayloadVacio(materia = null, capitulo = null) {
     return {
       materia: materia || null,
-      capitulo: capitulo ?? null,
+      capitulo: parseCap(capitulo),
       resumen: { ids_ejercicios: [], variantes_por_ejercicio: {} },
       ejercicios: {},
     };
@@ -136,14 +142,14 @@ const Extractor = (() => {
   function normalizarPayloadExistente(raw, nombreArchivo) {
     const payload = crearPayloadVacio(
       limpiarSlug(raw && raw.materia) || null,
-      raw && raw.capitulo !== undefined && raw.capitulo !== null && raw.capitulo !== '' && !isNaN(parseInt(raw.capitulo, 10)) ? parseInt(raw.capitulo, 10) : null,
+      raw ? parseCap(raw.capitulo) : null,
     );
 
     if (!payload.materia || payload.capitulo === null) {
-      const m = (nombreArchivo || '').match(/^([a-zA-Z0-9_-]+?)_(\d+)\.json$/i);
+      const m = (nombreArchivo || '').match(/^([a-zA-Z0-9_-]+?)(?:_|[-_]?cap)(\d+)\.json$/i);
       if (m) {
         if (!payload.materia) payload.materia = limpiarSlug(m[1]);
-        if (payload.capitulo === null) payload.capitulo = parseInt(m[2], 10);
+        if (payload.capitulo === null) payload.capitulo = parseCap(m[2]);
       }
     }
 
@@ -152,13 +158,11 @@ const Extractor = (() => {
       if (!info || typeof info !== 'object') continue;
       const norm = {};
 
-      // Formato nuevo: info.enunciados = { "0": [calcs], "1": [calcs] }
       if (info.enunciados && typeof info.enunciados === 'object') {
         for (const [kVar, calcs] of Object.entries(info.enunciados)) {
           if (Array.isArray(calcs) && calcs.length > 0) norm[claveVariante(kVar === 'default' ? null : kVar)] = calcs;
         }
       }
-      // Formato anterior: info.calculadoras + info.enunciado
       if (Array.isArray(info.calculadoras) && info.calculadoras.length > 0) {
         const kVar = claveVariante(info.enunciado);
         if (!norm[kVar]) norm[kVar] = info.calculadoras;
@@ -179,8 +183,6 @@ const Extractor = (() => {
       0,
     );
 
-  // ---------- Fusión (nunca pisa una variante distinta sin avisar) ----------
-  /** Devuelve 'nueva' | 'igual' | 'conflicto' */
   function aplicarEnunciado(reg, id, kVar, calcs, fuente) {
     const ejs = reg.payload.ejercicios;
     reg.conflictos = reg.conflictos || [];
@@ -209,20 +211,17 @@ const Extractor = (() => {
     recalcularResumen(reg.payload);
   }
 
-  function fusionarHTML(reg, htmlTexto, nombreArchivo) {
+  function fusionarHTML(reg, doc, det, nombreArchivo) {
     const payload = reg.payload;
     const conteo = { nueva: 0, igual: 0, conflicto: 0 };
-    const doc = new DOMParser().parseFromString(htmlTexto, 'text/html');
-    const det = extraerMateriaYCap(doc, nombreArchivo, false);
 
     if (!payload.materia && det.materia) payload.materia = det.materia;
-    if (payload.capitulo === null && det.cap) payload.capitulo = parseInt(det.cap, 10);
+    if (payload.capitulo === null && det.cap !== null) payload.capitulo = det.cap;
 
     for (const ej of doc.querySelectorAll('div.ejercicio[id]')) {
       const calcs = extraerCalculadoras(ej);
       if (calcs.length === 0) continue;
-      const attr = ej.getAttribute('enunciado');
-      const num = attr !== null && attr !== '' && !Number.isNaN(parseInt(attr, 10)) ? parseInt(attr, 10) : null;
+      const num = parseCap(ej.getAttribute('enunciado'));
       conteo[aplicarEnunciado(reg, ej.id, claveVariante(num), calcs, nombreArchivo)]++;
     }
 
@@ -232,26 +231,24 @@ const Extractor = (() => {
 
   function buscarRegistroDestino(materia, cap) {
     const mat = limpiarSlug(materia);
-    const num = cap ? parseInt(cap, 10) : null;
-    if (!mat || num === null || num === undefined || isNaN(Number(num))) return null;
-    return (
-      registros.find(
-        (r) => limpiarSlug(r.payload.materia || '') === mat && Number(r.payload.capitulo) === num,
-      ) || null
-    );
+    const num = parseCap(cap);
+    if (!mat || num === null) return null;
+    return registros.find((r) => limpiarSlug(r.payload.materia || '') === mat && r.payload.capitulo === num) || null;
   }
 
-  /** Incorpora un JSON (archivo o base). Si ya hay un registro de ese capítulo, fusiona sin pisar. */
   function incorporarJSON(parsed, nombre, total, porDefecto = {}) {
     const payload = normalizarPayloadExistente(parsed, nombre);
     if (!payload.materia && porDefecto.materia) payload.materia = porDefecto.materia;
-    if (payload.capitulo === null && porDefecto.capitulo !== undefined && porDefecto.capitulo !== null) payload.capitulo = porDefecto.capitulo;
+    if (payload.capitulo === null && porDefecto.capitulo !== undefined && porDefecto.capitulo !== null) {
+      payload.capitulo = parseCap(porDefecto.capitulo);
+    }
 
     let destino = buscarRegistroDestino(payload.materia, payload.capitulo);
     if (!destino) {
       destino = {
         fuentes: [nombre],
         nombreSalida: construirNombreArchivo(payload.materia, payload.capitulo),
+        nombreManual: false,
         payload,
         conflictos: [],
       };
@@ -266,44 +263,67 @@ const Extractor = (() => {
     return destino;
   }
 
-  /** Recalcula el resumen y el nombre de salida de UN registro a partir de sus propios datos. */
   function sincronizarRegistro(reg) {
     recalcularResumen(reg.payload);
-    reg.nombreSalida = construirNombreArchivo(reg.payload.materia, reg.payload.capitulo);
+    if (!reg.nombreManual) reg.nombreSalida = construirNombreArchivo(reg.payload.materia, reg.payload.capitulo);
   }
 
-  /** Muestra en los campos los datos del registro seleccionado. */
   function mostrarCampos(reg) {
     $('#extMateria').value = reg ? reg.payload.materia || '' : '';
-    $('#extCap').value = reg && reg.payload.capitulo !== null && reg.payload.capitulo !== undefined ? String(reg.payload.capitulo) : '';
+    $('#extCap').value = reg && reg.payload.capitulo !== null ? String(reg.payload.capitulo) : '';
     $('#extNombre').value = reg ? reg.nombreSalida : '';
   }
 
-  /** Lo escrito en Materia / Capítulo se aplica solo al registro seleccionado. */
+  const actualizarVistaDebounced = UI.debounce(() => {
+    const actual = registros[indice];
+    if (tabActiva === 'json') {
+      $('#extVista').textContent = actual ? JSON.stringify(actual.payload, null, 2) : '{}';
+    }
+  }, 180);
+
   function aplicarCampos() {
     const reg = registros[indice];
     if (!reg) return;
     reg.payload.materia = limpiarSlug($('#extMateria').value) || null;
-    reg.payload.capitulo = $('#extCap').value !== '' ? parseInt($('#extCap').value, 10) : null;
+    reg.payload.capitulo = parseCap($('#extCap').value);
     sincronizarRegistro(reg);
-    $('#extNombre').value = reg.nombreSalida;
-    renderizar();
+    if (!reg.nombreManual) $('#extNombre').value = reg.nombreSalida;
+    renderLista();
+    actualizarVistaDebounced();
   }
 
-  // ---------- Pantalla ----------
+  function cambiarTab(nombre) {
+    tabActiva = nombre;
+    document.querySelectorAll('#extTabs .tab-btn').forEach((b) => {
+      const on = b.dataset.tab === nombre;
+      b.classList.toggle('activo', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    $('#extTabIds').hidden = nombre !== 'ids';
+    $('#extTabConflictos').hidden = nombre !== 'conflictos';
+    $('#extTabJson').hidden = nombre !== 'json';
+    if (nombre === 'json') {
+      const actual = registros[indice];
+      $('#extVista').textContent = actual ? JSON.stringify(actual.payload, null, 2) : '{}';
+    }
+  }
+
   function mostrarEstado(texto, tipo = '') {
     const p = $('#extEstado');
     p.textContent = texto;
     p.hidden = !texto;
-    p.className = `estado ${tipo}`;
+    p.className = `estado${tipo ? ` ${tipo}` : ''}`;
   }
 
   function actualizarBotones() {
     const hay = registros.length > 0;
+    const varios = registros.length >= 2;
     $('#extSubir').disabled = !hay;
     $('#extDescargar').disabled = !hay;
-    $('#extSubirTodos').disabled = registros.length < 2;
-    $('#extDescargarTodos').disabled = registros.length < 2;
+    $('#extSubirTodos').hidden = !varios;
+    $('#extDescargarTodos').hidden = !varios;
+    $('#extSubirTodos').disabled = !varios;
+    $('#extDescargarTodos').disabled = !varios;
   }
 
   function bloquear(valor) {
@@ -313,13 +333,13 @@ const Extractor = (() => {
 
   function renderIds(payload) {
     const ids = payload.resumen ? payload.resumen.ids_ejercicios : [];
-    $('#extIds').hidden = !ids.length;
-    $('#extNIds').textContent = ids.length || '';
+    $('#extNIds').textContent = ids.length;
+    $('#extSinIds').hidden = ids.length > 0;
     $('#extGridIds').replaceChildren(
       ...ids.map((id) =>
         el('div', { class: 'chip' },
           el('span', { class: 'chip-id' }, `ID ${id}`),
-          el('span', { class: 'chip-vars' }, `Variantes: ${payload.ejercicios[id].variantes_guardadas.join(', ')}`),
+          el('span', { class: 'chip-vars' }, `Var: ${payload.ejercicios[id].variantes_guardadas.join(', ')}`),
         ),
       ),
     );
@@ -327,44 +347,70 @@ const Extractor = (() => {
 
   function renderConflictos(reg) {
     const lista = reg ? reg.conflictos || [] : [];
-    $('#extConflictos').hidden = !lista.length;
-    $('#extNConf').textContent = lista.length || '';
-    if (lista.length) $('#extConflictos').open = true;
+    const badge = $('#extNConf');
+    badge.textContent = lista.length;
+    badge.hidden = !lista.length;
+    $('#extConfAcciones').hidden = !lista.length;
+    $('#extSinConf').hidden = lista.length > 0;
+
     $('#extListaConflictos').replaceChildren(
       ...lista.map((c) =>
         el('div', { class: 'conflicto' },
-          el('span', {}, `${c.id}, variante ${c.variante} (${c.fuente})`),
+          el('span', {}, `${c.id} · var ${c.variante} (${c.fuente})`),
           el('button', { class: 'btn sec mini', type: 'button', onclick: () => { sobrescribir(reg, c); renderizar(); } }, 'Sobrescribir'),
         ),
       ),
     );
   }
 
-  function renderizar() {
+  function quitarRegistro(i) {
+    registros.splice(i, 1);
+    if (!registros.length) {
+      indice = -1;
+      mostrarCampos(null);
+    } else {
+      indice = Math.min(indice, registros.length - 1);
+      mostrarCampos(registros[indice]);
+    }
+    renderizar();
+  }
+
+  function renderLista() {
     $('#extArchivos').replaceChildren(
       ...registros.map((reg, i) => {
         const p = reg.payload;
-        const listo = p.materia && p.capitulo !== null && p.capitulo !== undefined;
-        const etiqueta = listo ? `${p.materia}, capítulo ${p.capitulo}` : 'Sin materia o capítulo';
+        const listo = Boolean(p.materia) && p.capitulo !== null;
+        const etiqueta = listo ? `${p.materia} · cap. ${p.capitulo}` : 'Sin materia o capítulo';
         const nConf = (reg.conflictos || []).length;
-        return el('li', { class: i === indice ? 'archivo activo' : 'archivo' },
+        return el('li', {
+          class: i === indice ? 'archivo activo' : 'archivo',
+          onclick: () => {
+            if (indice === i) return;
+            indice = i;
+            mostrarCampos(reg);
+            renderizar();
+          },
+        },
           el('div', { class: 'archivo-meta' },
             el('span', { class: 'archivo-nombre' }, `${etiqueta} (${reg.nombreSalida})`),
-            el('span', { class: 'suave' },
-              `Fuentes: ${reg.fuentes.join(', ')}. ${Object.keys(p.ejercicios).length} IDs, ${contarCalculadoras(p)} calculadoras y diagramas. `,
-              listo ? el('span', { class: 'ok-texto' }, 'Listo.') : el('span', { class: 'aviso-texto' }, 'Revisa materia y capítulo.'),
-              nConf ? el('span', { class: 'aviso-texto' }, ` ${nConf} variantes distintas.`) : null,
+            el('span', { class: 'suave archivo-det' },
+              `${Object.keys(p.ejercicios).length} IDs · ${contarCalculadoras(p)} elem. `,
+              listo ? el('span', { class: 'ok-texto' }, 'Listo.') : el('span', { class: 'aviso-texto' }, 'Falta materia/cap.'),
+              nConf ? el('span', { class: 'aviso-texto' }, ` · ${nConf} conf.`) : null,
             ),
           ),
           el('div', { class: 'acciones' },
-            el('button', { class: 'btn sec mini', type: 'button', onclick: () => { indice = i; mostrarCampos(reg); renderizar(); } }, i === indice ? 'Viendo' : 'Ver JSON'),
-            el('button', { class: 'btn sec mini', type: 'button', onclick: () => descargar(reg) }, 'Descargar'),
-            el('button', { class: 'btn mini', type: 'button', onclick: () => subir([reg]) }, 'Subir'),
+            el('button', { class: 'btn sec mini', type: 'button', onclick: (e) => { e.stopPropagation(); descargar(reg); } }, 'JSON'),
+            el('button', { class: 'btn mini', type: 'button', onclick: (e) => { e.stopPropagation(); subir([reg]); } }, 'Subir'),
+            el('button', { class: 'btn sec mini peligro-texto', type: 'button', 'aria-label': 'Quitar', onclick: (e) => { e.stopPropagation(); quitarRegistro(i); } }, '×'),
           ),
         );
       }),
     );
+  }
 
+  function renderizar() {
+    renderLista();
     actualizarBotones();
 
     if (registros.length) {
@@ -372,7 +418,7 @@ const Extractor = (() => {
       const actual = registros[indice];
       renderIds(actual.payload);
       renderConflictos(actual);
-      $('#extVista').textContent = JSON.stringify(actual.payload, null, 2);
+      if (tabActiva === 'json') $('#extVista').textContent = JSON.stringify(actual.payload, null, 2);
     } else {
       renderIds(crearPayloadVacio());
       renderConflictos(null);
@@ -380,11 +426,9 @@ const Extractor = (() => {
     }
   }
 
-  // ---------- Cargar archivos ----------
   async function procesarArchivos(lista) {
-    const todos = [...lista];
-    const jsons = todos.filter((f) => /\.json$/i.test(f.name));
-    const htmls = todos.filter((f) => /\.(html?|xhtml)$/i.test(f.name));
+    const jsons = lista.filter((f) => /\.json$/i.test(f.name));
+    const htmls = lista.filter((f) => /\.(html?|xhtml)$/i.test(f.name));
     if (!jsons.length && !htmls.length) {
       mostrarEstado('Solo se aceptan archivos .html y .json.', 'aviso');
       return;
@@ -392,36 +436,35 @@ const Extractor = (() => {
 
     const total = { nueva: 0, igual: 0, conflicto: 0 };
     const fallidos = [];
+    const parser = new DOMParser();
 
-    // 1. Los .json base primero, para fusionar los .html encima
     for (const jf of jsons) {
       try {
         const parsed = JSON.parse(await jf.text());
-        // Un .json puede traer varios capítulos como lista
         for (const item of Array.isArray(parsed) ? parsed : [parsed]) incorporarJSON(item, jf.name, total);
       } catch {
         fallidos.push(jf.name);
       }
     }
 
-    // 2. Los .html se fusionan en su capítulo (o crean uno nuevo)
     for (const hf of htmls) {
-      const texto = await hf.text();
-      const det = extraerMateriaYCap(new DOMParser().parseFromString(texto, 'text/html'), hf.name, htmls.length === 1);
+      const doc = parser.parseFromString(await hf.text(), 'text/html');
+      const det = extraerMateriaYCap(doc, hf.name, htmls.length === 1);
 
       let destino = buscarRegistroDestino(det.materia, det.cap);
-      if (!destino && htmls.length === 1 && registros.length === 1 && !det.materia && !det.cap) destino = registros[0];
+      if (!destino && htmls.length === 1 && registros.length === 1 && !det.materia && det.cap === null) destino = registros[0];
       if (!destino) {
         destino = {
           fuentes: [],
           nombreSalida: construirNombreArchivo(det.materia, det.cap),
-          payload: crearPayloadVacio(det.materia || null, det.cap ? parseInt(det.cap, 10) : null),
+          nombreManual: false,
+          payload: crearPayloadVacio(det.materia || null, det.cap),
           conflictos: [],
         };
         registros.push(destino);
       }
 
-      const conteo = fusionarHTML(destino, texto, hf.name);
+      const conteo = fusionarHTML(destino, doc, det, hf.name);
       for (const k of Object.keys(total)) total[k] += conteo[k];
       destino.fuentes.push(hf.name);
     }
@@ -432,28 +475,30 @@ const Extractor = (() => {
       registros.forEach(sincronizarRegistro);
       mostrarCampos(ultimo);
     }
+    if (total.conflicto > 0) cambiarTab('conflictos');
     renderizar();
 
     const partes = [];
     if (total.nueva + total.igual + total.conflicto > 0) {
-      partes.push(`${total.nueva} nuevas, ${total.igual} iguales, ${total.conflicto} distintas` + (total.conflicto ? ' (no se sobrescribieron, revísalas abajo).' : '.'));
+      partes.push(
+        `${total.nueva} nuevas, ${total.igual} iguales, ${total.conflicto} distintas` +
+        (total.conflicto ? ' (revisa Conflictos).' : '.'),
+      );
     } else if (htmls.length && !fallidos.length) {
-      partes.push('No se encontraron ejercicios con calculadoras o diagramas en los archivos.');
+      partes.push('No se encontraron ejercicios con calculadoras o diagramas.');
     }
-    if (fallidos.length) partes.push(`No se pudieron leer como JSON: ${fallidos.join(', ')}.`);
-    if (registros.length > 1) partes.push(`${registros.length} capítulos cargados (revisa la lista de abajo).`);
+    if (fallidos.length) partes.push(`JSON inválido: ${fallidos.join(', ')}.`);
+    if (registros.length > 1) partes.push(`${registros.length} capítulos cargados.`);
     if (partes.length) mostrarEstado(partes.join(' '), total.conflicto || fallidos.length || !total.nueva ? 'aviso' : 'ok');
   }
 
-  // ---------- Base de datos ----------
   async function traerDeBase(materiaArg, capArg) {
     if (ocupado) return;
     const reg = registros[indice];
     const mat = limpiarSlug(materiaArg || $('#extMateria').value) || (reg ? limpiarSlug(reg.payload.materia) : '');
-    const capRaw = (capArg !== undefined && capArg !== null && capArg !== '') ? capArg : ($('#extCap').value !== '' ? $('#extCap').value : (reg && reg.payload.capitulo !== null && reg.payload.capitulo !== undefined ? reg.payload.capitulo : ''));
-    const cap = capRaw !== '' ? parseInt(capRaw, 10) : NaN;
-    if (!mat || isNaN(cap)) {
-      mostrarEstado('Escribe la materia y el capítulo para buscarlo en la base.', 'aviso');
+    const cap = parseCap(capArg) ?? parseCap($('#extCap').value) ?? (reg ? reg.payload.capitulo : null);
+    if (!mat || cap === null) {
+      mostrarEstado('Escribe materia y capítulo para buscar en la base.', 'aviso');
       return;
     }
 
@@ -468,18 +513,19 @@ const Extractor = (() => {
       sincronizarRegistro(destino);
       indice = registros.indexOf(destino);
       mostrarCampos(destino);
+      if (total.conflicto > 0) cambiarTab('conflictos');
       renderizar();
 
       const nIds = Object.keys(destino.payload.ejercicios).length;
       mostrarEstado(
         total.conflicto
-          ? `${total.conflicto} variantes de la base son distintas a las que ya tenías (revísalas abajo).`
-          : `Capítulo ${cap} de "${mat}" cargado desde la base: ${nIds} IDs.`,
+          ? `${total.conflicto} variantes distintas a las tuyas (revisa Conflictos).`
+          : `Cargado "${mat}" cap. ${cap}: ${nIds} IDs.`,
         total.conflicto ? 'aviso' : 'ok',
       );
     } catch (e) {
       mostrarEstado(
-        e.status === 404 ? `"${mat}", capítulo ${cap} todavía no existe en la base.` : e.message,
+        e.status === 404 ? `"${mat}", capítulo ${cap} no existe en la base.` : e.message,
         'aviso',
       );
     } finally {
@@ -488,7 +534,6 @@ const Extractor = (() => {
     }
   }
 
-  /** Cantidad de variantes guardadas en la base que no están en `reg` (se perderían al subir). */
   async function variantesPerdidas(reg) {
     try {
       const r = await Api.obtener(TABLA, { materia: reg.payload.materia, capitulo: reg.payload.capitulo });
@@ -515,23 +560,22 @@ const Extractor = (() => {
       for (const reg of lista) {
         sincronizarRegistro(reg);
         const p = reg.payload;
+        if (!p.materia || p.capitulo === null) return mostrarEstado(`${reg.nombreSalida}: indica materia y capítulo.`, 'aviso');
         const clave = `${p.materia}#${p.capitulo}`;
-        if (vistos.has(clave)) return mostrarEstado(`Hay dos capítulos cargados para ${p.materia}, capítulo ${p.capitulo}. Corrige uno antes de subir.`, 'aviso');
+        if (vistos.has(clave)) return mostrarEstado(`Hay dos capítulos cargados para ${p.materia}, cap. ${p.capitulo}.`, 'aviso');
         vistos.add(clave);
-        if (!p.materia || p.capitulo === null || p.capitulo === undefined) return mostrarEstado(`${reg.nombreSalida}: indica materia y capítulo.`, 'aviso');
         if (!Object.keys(p.ejercicios).length) return mostrarEstado(`${reg.nombreSalida}: no tiene ejercicios que subir.`, 'aviso');
-        if (new Blob([JSON.stringify(p)]).size > MAX_BYTES) return mostrarEstado(`${reg.nombreSalida}: supera el tamaño máximo de 5,5 MB.`, 'aviso');
+        if (new Blob([JSON.stringify(p)]).size > MAX_BYTES) return mostrarEstado(`${reg.nombreSalida}: supera el límite de 5,5 MB.`, 'aviso');
       }
 
       mostrarEstado('Comparando con la base…');
       const conflictos = lista.reduce((n, r) => n + (r.conflictos || []).length, 0);
-      let perdidas = 0;
-      for (const reg of lista) perdidas += await variantesPerdidas(reg);
+      const perdidas = (await Promise.all(lista.map(variantesPerdidas))).reduce((a, b) => a + b, 0);
 
       const avisos = [];
-      if (perdidas) avisos.push(`La base tiene ${perdidas} variantes que no están aquí y se perderían (usa "Traer de la base" para conservarlas).`);
+      if (perdidas) avisos.push(`La base tiene ${perdidas} variantes que no están aquí y se perderían.`);
       if (conflictos) avisos.push(`Hay ${conflictos} variantes distintas sin resolver; se subirá la versión actual.`);
-      if (avisos.length && !(await UI.confirmar(`${avisos.join(' ')} ¿Subir de todos modos?`, 'Subir'))) {
+      if (avisos.length && !(await UI.confirmar(`${avisos.join(' ')} ¿Subir de todos modos?`, 'Subir', { peligro: false }))) {
         return mostrarEstado('Subida cancelada.');
       }
 
@@ -540,18 +584,19 @@ const Extractor = (() => {
       for (const reg of lista) {
         try {
           const r = await Api.crear(TABLA, { contenido: reg.payload });
-          hechos.push(`${r.fila.materia} capítulo ${r.fila.capitulo}`);
+          hechos.push(`${r.fila.materia} cap. ${r.fila.capitulo}`);
         } catch (e) {
           errores.push(`${reg.nombreSalida}: ${e.message}`);
         }
       }
 
       if (hechos.length) {
+        Permisos.invalidarCatalogo();
         UI.toast(hechos.length === 1 ? `Subido: ${hechos[0]}` : `${hechos.length} capítulos subidos`);
         Capitulos.cargar();
       }
       mostrarEstado(
-        [hechos.length ? `Subido a la base: ${hechos.join(', ')}.` : '', ...errores].filter(Boolean).join(' '),
+        [hechos.length ? `Subido: ${hechos.join(', ')}.` : '', ...errores].filter(Boolean).join(' '),
         errores.length ? 'aviso' : 'ok',
       );
     } catch (e) {
@@ -562,57 +607,56 @@ const Extractor = (() => {
     }
   }
 
-  // ---------- Descargas ----------
-  function descargar(reg, nombrePersonalizado = '') {
-    sincronizarRegistro(reg);
-    const nombre = (nombrePersonalizado || reg.nombreSalida || 'recurso.json').trim();
-    UI.descargar(nombre.toLowerCase().endsWith('.json') ? nombre : `${nombre}.json`, JSON.stringify(reg.payload, null, 2));
+  function nombreSeguro(nombre) {
+    const limpio = (nombre || 'recurso.json').trim();
+    return limpio.toLowerCase().endsWith('.json') ? limpio : `${limpio}.json`;
   }
 
-  // ---------- API pública ----------
-  function init() {
-    const zona = $('#extDrop');
-    const input = $('#extInput');
+  function descargar(reg) {
+    sincronizarRegistro(reg);
+    UI.descargar(nombreSeguro(reg.nombreSalida), JSON.stringify(reg.payload, null, 2));
+  }
 
-    zona.addEventListener('click', () => input.click());
-    zona.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        input.click();
-      }
-    });
-    ['dragenter', 'dragover'].forEach((ev) =>
-      zona.addEventListener(ev, (e) => {
-        e.preventDefault();
-        zona.classList.add('activa');
-      }),
-    );
-    ['dragleave', 'drop'].forEach((ev) =>
-      zona.addEventListener(ev, (e) => {
-        e.preventDefault();
-        zona.classList.remove('activa');
-      }),
-    );
-    zona.addEventListener('drop', (e) => {
-      if (e.dataTransfer && e.dataTransfer.files) procesarArchivos(e.dataTransfer.files);
-    });
-    input.addEventListener('change', () => {
-      if (input.files && input.files.length) procesarArchivos(input.files);
-      input.value = '';
-    });
+  async function descargarTodos() {
+    for (const reg of registros) {
+      descargar(reg);
+      await new Promise((r) => setTimeout(r, 200));
+    }
+  }
+
+  function init() {
+    UI.activarDrop($('#extDrop'), $('#extInput'), procesarArchivos);
 
     $('#extMateria').addEventListener('input', aplicarCampos);
     $('#extCap').addEventListener('input', aplicarCampos);
+    $('#extNombre').addEventListener('input', (e) => {
+      const reg = registros[indice];
+      if (!reg) return;
+      const v = e.target.value.trim();
+      reg.nombreManual = v.length > 0;
+      reg.nombreSalida = v || construirNombreArchivo(reg.payload.materia, reg.payload.capitulo);
+      renderLista();
+    });
+
+    document.querySelectorAll('#extTabs .tab-btn').forEach((b) =>
+      b.addEventListener('click', () => cambiarTab(b.dataset.tab)),
+    );
+
+    $('#extCopiarJson').addEventListener('click', async () => {
+      const actual = registros[indice];
+      if (!actual) return;
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(actual.payload, null, 2));
+        UI.toast('JSON copiado');
+      } catch {
+        UI.toast('No se pudo copiar el JSON.', 'error');
+      }
+    });
 
     $('#extSubir').addEventListener('click', () => registros[indice] && subir([registros[indice]]));
     $('#extSubirTodos').addEventListener('click', () => subir([...registros]));
-    $('#extDescargar').addEventListener('click', () => registros[indice] && descargar(registros[indice], $('#extNombre').value));
-    $('#extDescargarTodos').addEventListener('click', async () => {
-      for (const reg of registros) {
-        descargar(reg);
-        await new Promise((r) => setTimeout(r, 180));
-      }
-    });
+    $('#extDescargar').addEventListener('click', () => registros[indice] && descargar(registros[indice]));
+    $('#extDescargarTodos').addEventListener('click', descargarTodos);
     $('#extTraer').addEventListener('click', () => traerDeBase());
     $('#extLimpiar').addEventListener('click', limpiar);
 
@@ -627,7 +671,6 @@ const Extractor = (() => {
     renderizar();
   }
 
-  /** Lo usa la lista de capítulos: abre el extractor con ese capítulo ya cargado desde la base */
   function cargarDesdeBase(materia, capitulo) {
     document.querySelector('.nav-btn[data-panel="panelExtractor"]').click();
     $('#extMateria').value = materia;
@@ -635,7 +678,6 @@ const Extractor = (() => {
     traerDeBase(materia, capitulo);
   }
 
-  /** Deja todo en blanco: capítulos cargados, materia, capítulo, nombre, avisos y selector de archivos */
   function limpiar() {
     registros = [];
     indice = -1;
@@ -644,8 +686,11 @@ const Extractor = (() => {
     $('#extNombre').value = '';
     $('#extInput').value = '';
     mostrarEstado('');
+    cambiarTab('ids');
     renderizar();
   }
 
-  return { init, reiniciar: limpiar, cargarDesdeBase };
+  const tieneCambios = () => registros.length > 0;
+
+  return { init, reiniciar: limpiar, cargarDesdeBase, tieneCambios };
 })();
