@@ -2,9 +2,16 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="robots" content="noindex, nofollow" />
-  <title>Panel de administración</title>
+  <meta name="referrer" content="no-referrer" />
+  <title>Gestor</title>
+  <script>
+    (() => {
+      const t = localStorage.getItem('mrc-tema');
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.tema = t;
+    })();
+  </script>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
@@ -12,31 +19,83 @@
   <!-- ===== Inicio de sesión ===== -->
   <main id="vistaLogin" class="login">
     <form id="formLogin" class="login-caja">
-      <h1>Panel de administración</h1>
-      <p class="suave">Entra con una cuenta de rol admin para gestionar capítulos y usuarios.</p>
+      <div class="login-top">
+        <div>
+          <h1>Iniciar sesión</h1>
+          <p class="suave">Ingresa tus credenciales para continuar.</p>
+        </div>
+        <button id="btnTemaLogin" class="btn-icono" type="button" title="Cambiar tema" aria-label="Cambiar tema"></button>
+      </div>
 
       <label for="loginUsuario">Usuario</label>
       <input id="loginUsuario" name="username" autocomplete="username" required />
 
       <label for="loginPassword">Contraseña</label>
-      <input id="loginPassword" name="password" type="password" autocomplete="current-password" required />
+      <div class="input-pass">
+        <input id="loginPassword" name="password" type="password" autocomplete="current-password" required />
+        <button id="btnVerClave" class="btn-icono-in" type="button" aria-label="Mostrar contraseña" title="Mostrar contraseña">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+        </button>
+      </div>
 
       <p id="loginError" class="error" role="alert" hidden></p>
-      <button id="btnLogin" class="btn" type="submit">Entrar</button>
+      <button id="btnLogin" class="btn btn-bloque" type="submit">Entrar</button>
     </form>
   </main>
 
   <!-- ===== Aplicación ===== -->
   <div id="vistaApp" class="app" hidden>
     <aside class="rail">
-      <div class="marca">Panel admin</div>
+      <div class="rail-cab">
+        <div class="movil-cab-izq">
+          <span id="tituloMovil" class="movil-titulo">Capítulos</span>
+          <span id="movilTotal" class="contador-movil" hidden></span>
+        </div>
+        <div class="rail-acciones-movil">
+          <button id="btnTemaMovil" class="btn-icono rail-ico" type="button" title="Cambiar tema" aria-label="Cambiar tema"></button>
+          <button id="btnSalirMovil" class="btn-icono rail-ico" type="button" title="Cerrar sesión" aria-label="Cerrar sesión">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/>
+              <polyline points="16 17 21 12 16 7"/>
+              <line x1="21" y1="12" x2="9" y2="12"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
       <nav class="nav" aria-label="Secciones">
-        <button class="nav-btn activo" data-panel="panelCapitulos" type="button">Capítulos</button>
-        <button class="nav-btn" data-panel="panelExtractor" type="button">Extractor</button>
-        <button class="nav-btn" data-panel="panelUsuarios" type="button">Usuarios</button>
+        <button class="nav-btn activo" data-panel="panelCapitulos" data-titulo="Capítulos" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+          </svg>
+          <span>Capítulos</span>
+        </button>
+        <button class="nav-btn" data-panel="panelExtractor" data-titulo="Extractor" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="16 18 22 12 16 6"/>
+            <polyline points="8 6 2 12 8 18"/>
+          </svg>
+          <span>Extractor</span>
+        </button>
+        <button class="nav-btn" data-panel="panelUsuarios" data-titulo="Usuarios" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+            <circle cx="9" cy="7" r="4"/>
+            <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+            <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+          </svg>
+          <span>Usuarios</span>
+        </button>
       </nav>
+
       <div class="rail-pie">
-        <span id="sesionUsuario" class="rail-usuario"></span>
+        <div class="rail-meta">
+          <span id="sesionUsuario" class="rail-usuario"></span>
+          <button id="btnTema" class="btn-icono rail-ico" type="button" title="Cambiar tema" aria-label="Cambiar tema"></button>
+        </div>
         <button id="btnSalir" class="btn rail-salir" type="button">Cerrar sesión</button>
       </div>
     </aside>
@@ -45,27 +104,29 @@
 
       <!-- ----- Capítulos ----- -->
       <section id="panelCapitulos" class="panel">
-        <h2>Capítulos</h2>
+        <header class="panel-cab">
+          <h2>Capítulos <span id="capTotal" class="contador-titulo" hidden></span></h2>
+        </header>
 
         <details id="detSubida" class="plegable">
           <summary>Subir archivos JSON</summary>
           <div class="plegable-cuerpo">
             <div id="zonaDrop" class="zona-drop" tabindex="0" role="button" aria-label="Subir archivos JSON">
-              <strong>Arrastra archivos .json aquí o haz clic para elegirlos</strong>
-              <span class="suave">Si el capítulo ya existe, se reemplaza su contenido.</span>
+              <strong>Toca o arrastra archivos .json aquí</strong>
+              <span class="suave">Si el capítulo existe, reemplaza su contenido.</span>
               <input id="inputArchivo" type="file" accept=".json,application/json" multiple hidden />
             </div>
             <ul id="resultadosSubida" class="resultados"></ul>
           </div>
         </details>
 
-        <div class="barra">
-          <input id="capBuscar" type="search" placeholder="Buscar por materia" aria-label="Buscar por materia" />
+        <div class="barra barra-cap">
+          <input id="capBuscar" type="search" placeholder="Buscar materia…" aria-label="Buscar por materia" />
           <button id="capRecargar" class="btn sec" type="button">Actualizar</button>
         </div>
 
         <div class="tabla-wrap">
-          <table>
+          <table class="tabla-resp tabla-cap">
             <thead>
               <tr id="capHead">
                 <th data-col="materia">Materia</th>
@@ -82,104 +143,116 @@
 
       <!-- ----- Extractor ----- -->
       <section id="panelExtractor" class="panel" hidden>
-        <h2>Extractor</h2>
-        <details class="plegable">
-          <summary>Cómo funciona</summary>
-          <div class="plegable-cuerpo">
-            <p class="suave">
-              Convierte tus páginas .html de calculadoras y diagramas en el JSON de un capítulo.
-              Puedes sumar archivos .json previos o traer el capítulo guardado en la base para fusionar variantes sin pisar las que ya tienes.
-            </p>
-          </div>
-        </details>
+        <header class="panel-cab">
+          <h2>Extractor</h2>
+        </header>
 
-        <details class="plegable" open>
-          <summary>Archivos y datos del capítulo</summary>
-          <div class="plegable-cuerpo">
-            <div id="extDrop" class="zona-drop zona-chica" tabindex="0" role="button" aria-label="Cargar archivos html o json">
-              <strong>Arrastra archivos .html o .json aquí, o haz clic para elegirlos</strong>
-              <input id="extInput" type="file" accept=".html,.htm,.json" multiple hidden />
+        <div class="ext-layout">
+          <div class="ext-izq">
+            <div class="tarjeta">
+              <div id="extDrop" class="zona-drop zona-chica" tabindex="0" role="button" aria-label="Cargar archivos html o json">
+                <strong>Toca o arrastra archivos .html / .json</strong>
+                <input id="extInput" type="file" accept=".html,.htm,.json" multiple hidden />
+              </div>
+
+              <div class="ext-campos">
+                <div class="campo-mat">
+                  <label for="extMateria">Materia</label>
+                  <input id="extMateria" placeholder="ej. progoo" autocomplete="off" />
+                </div>
+                <div class="campo-cap">
+                  <label for="extCap">Cap.</label>
+                  <input id="extCap" type="number" min="0" placeholder="1" />
+                </div>
+                <div class="campo-nom">
+                  <label for="extNombre">Archivo JSON</label>
+                  <input id="extNombre" placeholder="progoo_1.json" autocomplete="off" />
+                </div>
+              </div>
+
+              <div id="extAcciones" class="barra-ext">
+                <button id="extSubir" class="btn" type="button" disabled>Subir</button>
+                <button id="extTraer" class="btn sec" type="button">Traer base</button>
+                <button id="extDescargar" class="btn sec" type="button" disabled>Descargar</button>
+                <button id="extLimpiar" class="btn sec" type="button">Limpiar</button>
+                <button id="extSubirTodos" class="btn" type="button" hidden>Subir todos</button>
+                <button id="extDescargarTodos" class="btn sec" type="button" hidden>Descargar todos</button>
+              </div>
             </div>
-            <div class="grid-3">
-              <div>
-                <label for="extMateria">Materia</label>
-                <input id="extMateria" placeholder="ej. progoo, sis101" autocomplete="off" />
+
+            <p id="extEstado" class="estado" role="status" hidden></p>
+
+            <ul id="extArchivos" class="resultados"></ul>
+          </div>
+
+          <div class="ext-der">
+            <div class="tarjeta inspector">
+              <div id="extTabs" class="tabs" role="tablist">
+                <button class="tab-btn activo" type="button" role="tab" data-tab="ids" aria-selected="true">
+                  IDs <span id="extNIds" class="contador">0</span>
+                </button>
+                <button class="tab-btn" type="button" role="tab" data-tab="conflictos" aria-selected="false">
+                  Conflictos <span id="extNConf" class="contador contador-aviso" hidden>0</span>
+                </button>
+                <button class="tab-btn" type="button" role="tab" data-tab="json" aria-selected="false">
+                  JSON
+                </button>
               </div>
-              <div>
-                <label for="extCap">Capítulo</label>
-                <input id="extCap" type="number" min="1" placeholder="ej. 1" />
+
+              <div id="extTabIds" class="tab-panel" role="tabpanel">
+                <div id="extGridIds" class="chips"></div>
+                <p id="extSinIds" class="suave vacio-inline">Carga un .html/.json o trae un capítulo de la base.</p>
               </div>
-              <div>
-                <label for="extNombre">Nombre al descargar</label>
-                <input id="extNombre" placeholder="ej. progoo_1.json" autocomplete="off" />
+
+              <div id="extTabConflictos" class="tab-panel" role="tabpanel" hidden>
+                <div id="extConfAcciones" class="fila-acciones-der" hidden>
+                  <button id="extSobrescribirTodos" class="btn mini" type="button">Sobrescribir todas</button>
+                </div>
+                <div id="extListaConflictos" class="lista-conflictos"></div>
+                <p id="extSinConf" class="suave vacio-inline">No hay variantes en conflicto.</p>
+              </div>
+
+              <div id="extTabJson" class="tab-panel" role="tabpanel" hidden>
+                <div class="fila-acciones-der">
+                  <button id="extCopiarJson" class="btn sec mini" type="button">Copiar JSON</button>
+                </div>
+                <pre id="extVista" class="vista" tabindex="0">{}</pre>
               </div>
             </div>
           </div>
-        </details>
-
-        <div id="extAcciones" class="barra barra-ext">
-          <button id="extSubir" class="btn" type="button" disabled>Subir a la base</button>
-          <button id="extSubirTodos" class="btn" type="button" disabled>Subir todos</button>
-          <button id="extTraer" class="btn sec" type="button">Traer de la base</button>
-          <button id="extDescargar" class="btn sec" type="button" disabled>Descargar actual</button>
-          <button id="extDescargarTodos" class="btn sec" type="button" disabled>Descargar todos</button>
-          <button id="extLimpiar" class="btn sec" type="button">Limpiar</button>
         </div>
-
-        <p id="extEstado" class="estado" role="status" hidden></p>
-
-        <details id="extConflictos" class="plegable plegable-aviso" hidden>
-          <summary>Variantes distintas (no se sobrescribieron) <span id="extNConf" class="contador"></span></summary>
-          <div class="plegable-cuerpo">
-            <div class="fila-acciones-der">
-              <button id="extSobrescribirTodos" class="btn mini" type="button">Sobrescribir todas</button>
-            </div>
-            <div id="extListaConflictos" class="lista-conflictos"></div>
-          </div>
-        </details>
-
-        <details id="extIds" class="plegable" hidden>
-          <summary>IDs y variantes guardadas <span id="extNIds" class="contador"></span></summary>
-          <div class="plegable-cuerpo">
-            <div id="extGridIds" class="chips"></div>
-          </div>
-        </details>
-
-        <ul id="extArchivos" class="resultados"></ul>
-
-        <details class="plegable">
-          <summary>Vista previa del JSON</summary>
-          <div class="plegable-cuerpo">
-            <pre id="extVista" class="vista" tabindex="0">{}</pre>
-          </div>
-        </details>
       </section>
 
       <!-- ----- Usuarios ----- -->
       <section id="panelUsuarios" class="panel" hidden>
-        <h2>Usuarios</h2>
+        <header class="panel-cab">
+          <h2>Usuarios <span id="usuTotal" class="contador-titulo" hidden></span></h2>
+        </header>
 
         <div id="avisoCreado" class="aviso-creado" hidden>
           <span id="avisoTexto"></span>
-          <button id="btnCopiar" class="btn sec" type="button">Copiar datos</button>
+          <div class="aviso-acciones">
+            <button id="btnCopiar" class="btn sec mini" type="button">Copiar</button>
+            <button id="btnCerrarAviso" class="btn-icono" type="button" aria-label="Cerrar aviso" title="Cerrar">&times;</button>
+          </div>
         </div>
 
-        <div class="barra">
-          <input id="usuBuscar" type="search" placeholder="Buscar usuario" aria-label="Buscar usuario" />
+        <div class="barra barra-usu">
+          <input id="usuBuscar" type="search" placeholder="Buscar usuario…" aria-label="Buscar usuario" />
+          <button id="usuRecargar" class="btn sec" type="button">Actualizar</button>
           <select id="usuFiltroRol" aria-label="Filtrar por rol">
             <option value="">Todos los roles</option>
             <option value="admin">admin</option>
             <option value="usuario">usuario</option>
           </select>
-          <button id="usuRecargar" class="btn sec" type="button">Actualizar</button>
-          <button id="btnNuevoUsuario" class="btn btn-nuevo" type="button" title="Crear un nuevo usuario">
+          <button id="btnNuevoUsuario" class="btn btn-nuevo" type="button">
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
-            Nuevo usuario
+            Nuevo
           </button>
         </div>
 
         <div class="tabla-wrap">
-          <table>
+          <table class="tabla-resp tabla-usu">
             <thead>
               <tr id="usuHead">
                 <th data-col="id">ID</th>
@@ -201,100 +274,113 @@
 
   <!-- ===== Diálogos ===== -->
   <dialog id="dlgNuevo" class="dlg dlg-ancho">
-    <form id="formUsuario">
+    <form id="formUsuario" class="dlg-form">
       <div class="dlg-cab">
         <h3>Nuevo usuario</h3>
-        <button id="nuevoCerrar" class="btn sec mini" type="button">Cerrar</button>
+        <button id="nuevoCerrar" class="btn-icono" type="button" aria-label="Cerrar">&times;</button>
       </div>
-      <div class="grid-2">
-        <div>
-          <label for="nuevoUsuario">Usuario</label>
-          <input id="nuevoUsuario" autocomplete="off" required />
-        </div>
-        <div>
-          <label for="nuevoPassword">Contraseña</label>
-          <div class="fila-input">
-            <input id="nuevoPassword" autocomplete="off" minlength="6" required />
-            <button id="btnGenerar" class="btn sec" type="button">Generar</button>
+      <div class="dlg-cuerpo">
+        <div class="grid-2">
+          <div>
+            <label for="nuevoUsuario">Usuario</label>
+            <input id="nuevoUsuario" autocomplete="off" required />
+          </div>
+          <div>
+            <label for="nuevoPassword">Contraseña</label>
+            <div class="fila-input">
+              <input id="nuevoPassword" autocomplete="off" minlength="6" required />
+              <button id="btnGenerar" class="btn sec" type="button">Generar</button>
+            </div>
+          </div>
+          <div>
+            <label for="nuevoRol">Rol</label>
+            <select id="nuevoRol">
+              <option value="usuario">usuario</option>
+              <option value="admin">admin</option>
+            </select>
+          </div>
+          <div>
+            <label for="nuevoVence">Válido hasta (vacío = sin límite)</label>
+            <input id="nuevoVence" type="datetime-local" />
           </div>
         </div>
-        <div>
-          <label for="nuevoRol">Rol</label>
-          <select id="nuevoRol">
-            <option value="usuario">usuario</option>
-            <option value="admin">admin</option>
-          </select>
+        <div class="perm-bloque">
+          <span class="perm-titulo">Acceso a capítulos</span>
+          <div id="nuevoPermisos" class="perm"></div>
         </div>
-        <div>
-          <label for="nuevoVence">Válido hasta (vacío = sin límite)</label>
-          <input id="nuevoVence" type="datetime-local" />
-        </div>
-      </div>
-      <div class="perm-bloque">
-        <span class="perm-titulo">Acceso a capítulos</span>
-        <div id="nuevoPermisos" class="perm"></div>
       </div>
       <div class="dlg-pie">
         <span class="espacio"></span>
         <button id="nuevoCancelar" class="btn sec" type="button">Cancelar</button>
-        <button class="btn" type="submit">Crear usuario</button>
+        <button id="nuevoSubmit" class="btn" type="submit">Crear usuario</button>
       </div>
     </form>
   </dialog>
 
   <dialog id="dlgUsuario" class="dlg dlg-ancho">
-    <form id="formEditar">
+    <form id="formEditar" class="dlg-form">
       <div class="dlg-cab">
         <h3 id="usuTitulo"></h3>
-        <button id="usuCerrar" class="btn sec" type="button">Cerrar</button>
+        <button id="usuCerrar" class="btn-icono" type="button" aria-label="Cerrar">&times;</button>
       </div>
-
-      <label for="usuNombre">Usuario</label>
-      <input id="usuNombre" autocomplete="off" required />
-
-      <label for="usuClave">Nueva contraseña</label>
-      <input id="usuClave" autocomplete="off" placeholder="Déjala vacía para no cambiarla" />
-
-      <div class="grid-2">
-        <div>
-          <label for="usuRol">Rol</label>
-          <select id="usuRol">
-            <option value="usuario">usuario</option>
-            <option value="admin">admin</option>
-          </select>
+      <div class="dlg-cuerpo">
+        <div class="grid-2">
+          <div>
+            <label for="usuNombre">Usuario</label>
+            <input id="usuNombre" autocomplete="off" required />
+          </div>
+          <div>
+            <label for="usuClave">Nueva contraseña</label>
+            <input id="usuClave" autocomplete="off" placeholder="Vacía = sin cambios" />
+          </div>
         </div>
-        <div>
-          <label for="usuActivo">Activo</label>
-          <select id="usuActivo">
-            <option value="true">Sí</option>
-            <option value="false">No</option>
-          </select>
+
+        <div class="grid-2-siempre">
+          <div>
+            <label for="usuRol">Rol</label>
+            <select id="usuRol">
+              <option value="usuario">usuario</option>
+              <option value="admin">admin</option>
+            </select>
+          </div>
+          <div>
+            <label for="usuActivo">Activo</label>
+            <select id="usuActivo">
+              <option value="true">Sí</option>
+              <option value="false">No</option>
+            </select>
+          </div>
         </div>
+
+        <p id="usuSelfNota" class="nota-info" hidden>No puedes quitar tu rol admin ni desactivar tu sesión actual.</p>
+
+        <label for="usuVence">Válido hasta (vacío = sin límite)</label>
+        <input id="usuVence" type="datetime-local" />
+
+        <div class="perm-bloque">
+          <span class="perm-titulo">Acceso a capítulos</span>
+          <div id="usuPermisos" class="perm"></div>
+        </div>
+
+        <label id="usuDesbloquearFila" class="check" hidden>
+          <input id="usuDesbloquear" type="checkbox" />
+          Desbloquear cuenta (borra intentos fallidos)
+        </label>
+
+        <p id="usuError" class="error" role="alert" hidden></p>
       </div>
-
-      <label for="usuVence">Válido hasta (vacío = sin límite)</label>
-      <input id="usuVence" type="datetime-local" />
-
-      <div class="perm-bloque">
-        <span class="perm-titulo">Acceso a capítulos</span>
-        <div id="usuPermisos" class="perm"></div>
-      </div>
-
-      <label id="usuDesbloquearFila" class="check" hidden>
-        <input id="usuDesbloquear" type="checkbox" />
-        Desbloquear cuenta (borra los intentos fallidos)
-      </label>
-
-      <p id="usuError" class="error" role="alert" hidden></p>
       <div class="dlg-pie">
         <span class="espacio"></span>
-        <button class="btn" type="submit">Guardar cambios</button>
+        <button id="usuCancelar" class="btn sec" type="button">Cancelar</button>
+        <button id="usuSubmit" class="btn" type="submit">Guardar</button>
       </div>
     </form>
   </dialog>
 
   <dialog id="dlgConfirmar" class="dlg dlg-chico">
-    <p id="confMensaje"></p>
+    <div class="dlg-cuerpo">
+      <p id="confMensaje"></p>
+    </div>
     <div class="dlg-pie">
       <span class="espacio"></span>
       <button id="confCancelar" class="btn sec" type="button">Cancelar</button>
