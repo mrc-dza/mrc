@@ -537,12 +537,16 @@ dialog.dlg::backdrop { background: rgba(8, 13, 26, 0.56); backdrop-filter: blur(
 }
 
 @media (max-width: 860px) {
-  .app { grid-template-columns: 1fr; }
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: 48px 1fr;
+  }
 
-  /* Barra superior minimalista con el título de la sección activa */
+  /* Barra superior de altura fija en todas las pantallas */
   .rail {
     position: sticky; top: 0; z-index: 30;
-    height: auto; padding: 7px 12px;
+    height: 48px; min-height: 48px; padding: 0 12px;
+    justify-content: center;
     border-right: 0; border-bottom: 1px solid var(--rail-borde);
   }
   .rail-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -644,21 +648,21 @@ dialog.dlg::backdrop { background: rgba(8, 13, 26, 0.56); backdrop-filter: blur(
     gap: 4px 8px;
     align-items: center;
   }
-  .tabla-usu .u-id { font-size: 12px; color: var(--suave); font-family: var(--mono); }
+  .tabla-usu .u-id { grid-row: 1; grid-column: 1; font-size: 12px; color: var(--suave); font-family: var(--mono); }
   .tabla-usu .u-id::before { content: "#"; }
-  .tabla-usu .u-nom { font-size: 14.5px; overflow-wrap: anywhere; }
-  .tabla-usu .u-est { justify-self: end; }
-  .tabla-usu .u-rol { grid-column: 1 / 3; font-size: 12px; color: var(--suave); }
+  .tabla-usu .u-nom { grid-row: 1; grid-column: 2; font-size: 14.5px; overflow-wrap: anywhere; }
+  .tabla-usu .u-est { grid-row: 1; grid-column: 3; justify-self: end; }
+  .tabla-usu .u-rol { grid-row: 2; grid-column: 1 / 3; font-size: 12px; color: var(--suave); }
   .tabla-usu .u-rol::before { content: "Rol: "; }
-  .tabla-usu .u-vence { grid-column: 3; justify-self: end; font-size: 12px; color: var(--suave); white-space: nowrap; }
+  .tabla-usu .u-vence { grid-row: 2; grid-column: 3; justify-self: end; font-size: 12px; color: var(--suave); white-space: nowrap; }
   .tabla-usu .celda-acceso {
-    grid-column: 1 / -1; max-width: none;
+    grid-row: 3; grid-column: 1 / -1; max-width: none;
     font-size: 12.5px; color: var(--suave);
     display: flex; gap: 4px; align-items: baseline;
   }
   .tabla-usu .celda-acceso::before { content: "Acceso:"; font-weight: 600; flex: none; }
   .tabla-usu .celda-acceso span { max-width: none; min-width: 0; color: var(--tinta); }
-  .tabla-usu .celda-acciones { grid-column: 1 / -1; padding-top: 6px; margin-top: 2px; border-top: 1px solid var(--borde); }
+  .tabla-usu .celda-acciones { grid-row: 4; grid-column: 1 / -1; padding-top: 6px; margin-top: 2px; border-top: 1px solid var(--borde); }
 
   .tabla-resp .celda-acciones .acciones { width: 100%; }
   .tabla-resp .celda-acciones .acciones .btn { flex: 1; }
