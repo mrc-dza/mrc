@@ -28,7 +28,7 @@
       </div>
 
       <label for="loginUsuario">Usuario</label>
-      <input id="loginUsuario" name="username" autocomplete="username" required />
+      <input id="loginUsuario" name="username" autocomplete="username" placeholder="Vacío si usas clave maestra" />
 
       <label for="loginPassword">Contraseña</label>
       <div class="input-pass">
@@ -245,6 +245,11 @@
             <option value="admin">admin</option>
             <option value="usuario">usuario</option>
           </select>
+          <select id="usuFiltroActivo" aria-label="Filtrar por estado">
+            <option value="">Todos los estados</option>
+            <option value="true">Activos</option>
+            <option value="false">Inactivos</option>
+          </select>
           <button id="btnNuevoUsuario" class="btn btn-nuevo" type="button">
             <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M8 2.5v11M2.5 8h11" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
             Nuevo
@@ -283,15 +288,18 @@
         <div class="grid-2">
           <div>
             <label for="nuevoUsuario">Usuario</label>
-            <input id="nuevoUsuario" autocomplete="off" required />
+            <input id="nuevoUsuario" autocomplete="off" maxlength="100" required />
           </div>
           <div>
             <label for="nuevoPassword">Contraseña</label>
             <div class="fila-input">
-              <input id="nuevoPassword" autocomplete="off" minlength="6" required />
+              <input id="nuevoPassword" autocomplete="off" minlength="6" maxlength="200" required />
               <button id="btnGenerar" class="btn sec" type="button">Generar</button>
             </div>
           </div>
+        </div>
+
+        <div class="grid-2-siempre">
           <div>
             <label for="nuevoRol">Rol</label>
             <select id="nuevoRol">
@@ -300,10 +308,24 @@
             </select>
           </div>
           <div>
-            <label for="nuevoVence">Válido hasta (vacío = sin límite)</label>
-            <input id="nuevoVence" type="datetime-local" />
+            <label for="nuevoActivo">Activo</label>
+            <select id="nuevoActivo">
+              <option value="true">Sí</option>
+              <option value="false">No</option>
+            </select>
           </div>
         </div>
+
+        <label for="nuevoVence">Válido hasta (vacío = sin límite)</label>
+        <input id="nuevoVence" type="datetime-local" />
+        <div class="atajos-fecha" data-target="nuevoVence">
+          <button class="chip-btn" type="button" data-dias="7">+7 días</button>
+          <button class="chip-btn" type="button" data-dias="15">+15 días</button>
+          <button class="chip-btn" type="button" data-dias="30">+30 días</button>
+          <button class="chip-btn" type="button" data-dias="90">+90 días</button>
+          <button class="chip-btn" type="button" data-dias="0">Sin límite</button>
+        </div>
+
         <div class="perm-bloque">
           <span class="perm-titulo">Acceso a capítulos</span>
           <div id="nuevoPermisos" class="perm"></div>
@@ -320,18 +342,29 @@
   <dialog id="dlgUsuario" class="dlg dlg-ancho">
     <form id="formEditar" class="dlg-form">
       <div class="dlg-cab">
-        <h3 id="usuTitulo"></h3>
+        <div>
+          <h3 id="usuTitulo"></h3>
+          <p id="usuMeta" class="dlg-meta suave"></p>
+        </div>
         <button id="usuCerrar" class="btn-icono" type="button" aria-label="Cerrar">&times;</button>
       </div>
       <div class="dlg-cuerpo">
+        <div id="usuBloqueoBox" class="alerta-bloqueo" hidden>
+          <span id="usuBloqueoTexto"></span>
+          <button id="btnDesbloquearAhora" class="btn mini aviso-btn" type="button">Desbloquear ahora</button>
+        </div>
+
         <div class="grid-2">
           <div>
             <label for="usuNombre">Usuario</label>
-            <input id="usuNombre" autocomplete="off" required />
+            <input id="usuNombre" autocomplete="off" maxlength="100" required />
           </div>
           <div>
             <label for="usuClave">Nueva contraseña</label>
-            <input id="usuClave" autocomplete="off" placeholder="Vacía = sin cambios" />
+            <div class="fila-input">
+              <input id="usuClave" autocomplete="off" maxlength="200" placeholder="Vacía = sin cambios" />
+              <button id="btnGenerarEdit" class="btn sec" type="button">Generar</button>
+            </div>
           </div>
         </div>
 
@@ -352,20 +385,22 @@
           </div>
         </div>
 
-        <p id="usuSelfNota" class="nota-info" hidden>No puedes quitar tu rol admin ni desactivar tu sesión actual.</p>
+        <p id="usuSelfNota" class="nota-info" hidden>No puedes quitar tu rol admin, desactivarte ni vencer tu sesión actual.</p>
 
         <label for="usuVence">Válido hasta (vacío = sin límite)</label>
         <input id="usuVence" type="datetime-local" />
+        <div class="atajos-fecha" data-target="usuVence">
+          <button class="chip-btn" type="button" data-dias="7">+7 días</button>
+          <button class="chip-btn" type="button" data-dias="15">+15 días</button>
+          <button class="chip-btn" type="button" data-dias="30">+30 días</button>
+          <button class="chip-btn" type="button" data-dias="90">+90 días</button>
+          <button class="chip-btn" type="button" data-dias="0">Sin límite</button>
+        </div>
 
         <div class="perm-bloque">
           <span class="perm-titulo">Acceso a capítulos</span>
           <div id="usuPermisos" class="perm"></div>
         </div>
-
-        <label id="usuDesbloquearFila" class="check" hidden>
-          <input id="usuDesbloquear" type="checkbox" />
-          Desbloquear cuenta (borra intentos fallidos)
-        </label>
 
         <p id="usuError" class="error" role="alert" hidden></p>
       </div>
